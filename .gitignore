@@ -1,0 +1,9 @@
+build/
+build-wsl/
+.vs/
+*.obj
+*.o
+*.pdb
+*.ilk
+*.idb
+*.log
