@@ -1,68 +1,52 @@
 # cpp-room-server
 
-`cpp-room-server` 是一个面向游戏服务端方向的 C++ 主项目，当前阶段聚焦“房间服核心链路”。
+`cpp-room-server` 是一个 C++17 房间服务器示例项目，聚焦 TCP 连接、玩家会话、房间关系、消息广播、心跳检测和断线重连。项目包含 Windows 线程版网络层和 Linux `epoll` 事件驱动版本。
 
-当前已完成里程碑：
+它不是完整游戏服务器，而是一个用于演示房间服基础链路的小型服务。
 
-- `M0`：工程初始化
-- `M1`：最小 TCP 服务
-- `M2`：登录与 `Session` / `Player` 状态绑定
-- `M3`：房间创建、加入、离开、广播
-- `M4`：心跳超时、断线重连恢复
-- `Linux epoll`：Linux / WSL 网络层升级为 `epoll` 事件驱动
+## 功能
 
-## 项目定位
+- TCP 服务启动与客户端连接管理。
+- `Session`、`Player`、`Room` 状态绑定。
+- 玩家登录和身份绑定。
+- 房间创建、加入、离开。
+- 房间内聊天广播。
+- `HEARTBEAT` 保活。
+- 空闲连接超时踢线。
+- 恢复窗口内 `RECONNECT`。
+- Linux / WSL 下的 `epoll` 事件驱动网络层。
+- Python 演示脚本。
 
-这个项目不是为了做完整商业游戏，而是为了做出一个：
+## 技术栈
 
-- 可运行
-- 可解释
-- 可验证
-- 可承接 4399 游戏服务端高频追问
-
-的 C++ 主项目。
-
-当前版本已经具备：
-
-- `C++17 + CMake` 工程结构
-- Windows 线程版 + Linux `epoll` 版网络层
-- `Session / Player / Room` 状态模型
-- 登录与身份绑定
-- 房间广播
-- `HEARTBEAT` 保活
-- 空闲超时踢线
-- 恢复窗口内 `RECONNECT`
-- Python 演示脚本
+- C++17
+- CMake
+- Windows Winsock
+- Linux epoll
+- Python demo scripts
 
 ## 目录结构
 
 ```text
-cpp-room-server/
-  CMakeLists.txt
-  README.md
-  docs/
-  include/
-  scripts/
-  src/
-  build/
-  build-wsl/
+include/                 头文件
+src/                     C++ 源码
+scripts/                 本地演示脚本
+docs/                    协议、架构和 Linux 运行说明
+CMakeLists.txt           构建配置
 ```
 
-说明：
+核心模块：
 
-- `build/`：Windows / MSVC 构建目录
-- `build-wsl/`：WSL / Linux 构建目录
+| 模块 | 说明 |
+|---|---|
+| `NetServer` | TCP 监听、连接接收和消息循环 |
+| `SessionManager` | 维护连接会话 |
+| `PlayerManager` | 维护玩家在线状态 |
+| `RoomManager` | 维护房间和成员关系 |
+| `MessageDispatcher` | 分发文本协议命令 |
+| `HeartbeatChecker` | 扫描空闲会话和重连窗口 |
 
-## 源码管理规则
-
-当前固定采用“只保留一份源码”的方式。
-
-- Windows 主路径：`F:\Cppdev\Cppwork8\cpp-room-server`
-- WSL 访问路径：`/mnt/f/Cppdev/Cppwork8/cpp-room-server`
-
-这两个路径访问的是同一份文件，不额外维护 Linux 副本。
-
-## 构建方式
+## 构建
 
 ### Windows / Visual Studio 2022
 
@@ -77,104 +61,62 @@ cmake --build build --config Debug
 .\build\Debug\cpp-room-server.exe 9000
 ```
 
-### WSL / Linux
-
-先进入项目：
-
-```bash
-cd /mnt/f/Cppdev/Cppwork8/cpp-room-server
-```
-
-再构建：
+### Linux / WSL
 
 ```bash
 cmake -S . -B build-wsl -G Ninja
 cmake --build build-wsl
-```
-
-运行：
-
-```bash
 ./build-wsl/cpp-room-server 9000
 ```
 
-## 演示脚本
+## Demo
 
-### 1. 基础交互
+启动服务端后，可以运行以下脚本：
 
 ```bash
 python3 scripts/demo_client.py 127.0.0.1 9000
-```
-
-### 2. 登录演示
-
-```bash
 python3 scripts/login_demo.py 127.0.0.1 9000
-```
-
-### 3. 房间广播演示
-
-```bash
 python3 scripts/room_demo.py 127.0.0.1 9000
-```
-
-### 4. 心跳超时与重连演示
-
-```bash
 python3 scripts/reconnect_demo.py 127.0.0.1 9000
 ```
 
-说明：
+如果连续运行多个脚本，建议每次重启服务端，避免前一个脚本留下在线状态或重连窗口。
 
-- 这三个演示脚本都支持显式传入 `host` 和 `port`
-- 如果连续运行多个脚本，建议每次都重启一次服务端，避免前一个脚本留下在线状态或重连窗口
+## 协议示例
 
-## 当前协议
+```text
+PING -> PONG
+HEARTBEAT -> OK|HEARTBEAT
+LOGIN|player_001|Alice -> OK|LOGIN|player_001|Alice
+WHOAMI -> OK|WHOAMI|player_001|Alice|room_id_or_NONE
+CREATE_ROOM|room_1001 -> OK|CREATE_ROOM|room_1001
+JOIN_ROOM|room_1001 -> OK|JOIN_ROOM|room_1001
+LEAVE_ROOM -> OK|LEAVE_ROOM|room_id
+CHAT|hello -> ROOM_MSG|room_id|player_id|nickname|hello
+RECONNECT|player_001 -> OK|RECONNECT|player_001|room_id
+```
 
-- `PING` -> `PONG`
-- `HEARTBEAT` -> `OK|HEARTBEAT`
-- `LOGIN|player_001|Alice` -> `OK|LOGIN|player_001|Alice`
-- `WHOAMI` -> `OK|WHOAMI|player_001|Alice|room_id_or_NONE`
-- `CREATE_ROOM|room_1001` -> `OK|CREATE_ROOM|room_1001`
-- `JOIN_ROOM|room_1001` -> `OK|JOIN_ROOM|room_1001`
-- `LEAVE_ROOM` -> `OK|LEAVE_ROOM|room_id`
-- `CHAT|hello` -> 广播 `ROOM_MSG|room_id|player_id|nickname|hello`
-- `RECONNECT|player_001` -> `OK|RECONNECT|player_001|room_id`
+## 超时参数
 
-## 当前超时参数
-
-为了便于演示，当前使用固定参数：
+当前演示参数：
 
 - 空闲超时：`5` 秒
 - 重连恢复窗口：`20` 秒
 
-后续可以再改造成配置项。
+## 文档
 
-## 当前设计说明
+- [协议说明](docs/protocol.md)
+- [架构说明](docs/architecture.md)
+- [Linux 运行说明](docs/linux-runbook.md)
 
-虽然当前版本仍然属于轻量实现，但已经具备这些关键模块：
+## 当前限制
 
-- `NetServer`
-- `Session / SessionManager`
-- `Player / PlayerManager`
-- `Room / RoomManager`
-- `MessageDispatcher`
-- `HeartbeatChecker`（轻量心跳超时扫描辅助工具）
+- 不包含账号系统。
+- 不包含加密、鉴权和反作弊。
+- 不包含完整战斗逻辑或帧同步。
+- 不包含排行榜、匹配和运营后台。
+- 超时参数目前是固定演示配置。
 
-它已经不再是纯 TCP demo，而是具备以下核心服务端能力的项目：
+## License
 
-- 连接状态
-- 玩家状态
-- 房间关系
-- 消息广播
-- 超时踢线
-- 断线重连
-- Linux `epoll` 事件循环
-
-## 下一步
-
-当前下一阶段重点不是新增业务模块，而是继续补厚 Linux / 服务端表达：
-
-- 补充更多 Linux 运行与排障记录
-- 总结 `epoll` 版设计取舍与面试表达
-- 再决定是否继续扩展匹配、排行榜、Redis 等第 4 层内容
+未指定。
