@@ -85,7 +85,12 @@ public:
             player_manager_.set_online(reconnect_player->player_id, reconnect_player->nickname);
             player_manager_.set_room(reconnect_player->player_id, reconnect_player->room_id);
             const std::string room_id = reconnect_player->room_id.empty() ? "NONE" : reconnect_player->room_id;
-            return single(socket_fd, "OK|RECONNECT|" + reconnect_player->player_id + "|" + room_id);
+            auto result = single(socket_fd, "OK|RECONNECT|" + reconnect_player->player_id + "|" + room_id);
+            if (!reconnect_player->room_id.empty()) {
+                append_room_message(result, room_id, "ROOM_BACK|" + room_id + "|" + reconnect_player->player_id,
+                                    reconnect_player->player_id);
+            }
+            return result;
         }
 
         const auto session = session_manager_.find(socket_fd);
@@ -156,16 +161,10 @@ public:
                 return single(socket_fd, "ERROR|NOT_IN_ROOM");
             }
 
-            const auto member_ids = room_manager_.members_of(player->room_id);
             DispatchResult result{};
             const std::string payload =
                 "ROOM_MSG|" + player->room_id + "|" + session->player_id + "|" + session->nickname + "|" + parsed->args[0];
-            for (const auto& member_id : member_ids) {
-                const auto member_session = session_manager_.find_by_player_id(member_id);
-                if (member_session.has_value()) {
-                    result.outbound_messages.push_back(OutboundMessage{member_session->socket_fd, payload});
-                }
-            }
+            append_room_message(result, player->room_id, payload);
             if (result.outbound_messages.empty()) {
                 return single(socket_fd, "ERROR|ROOM_EMPTY");
             }
@@ -176,6 +175,18 @@ public:
     }
 
 private:
+    void append_room_message(DispatchResult& result, const std::string& room_id,
+                             const std::string& payload, const std::string& excluded_player = {}) const {
+        for (const auto& member_id : room_manager_.members_of(room_id)) {
+            if (member_id == excluded_player) {
+                continue;
+            }
+            if (const auto session = session_manager_.find_by_player_id(member_id)) {
+                result.outbound_messages.push_back({session->socket_fd, payload});
+            }
+        }
+    }
+
     static DispatchResult single(socket_t socket_fd, const std::string& payload) {
         DispatchResult result{};
         result.outbound_messages.push_back(OutboundMessage{socket_fd, payload});

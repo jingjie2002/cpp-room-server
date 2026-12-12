@@ -28,6 +28,16 @@ RECONNECT|player_001
 - `CHAT|hello` -> 向同房间在线成员广播 `ROOM_MSG|room_1001|player_001|Alice|hello`
 - `RECONNECT|player_001` -> `OK|RECONNECT|player_001|room_1001`
 
+## 重连通知
+
+成功恢复房间后，服务端向同房的其他在线成员各发送一行
+`ROOM_BACK|room_1001|player_001`。字段依次为事件名、房间 ID 和恢复者 ID。
+客户端按行区分通知和请求回执。恢复者只收到原有回执，离线成员上线后不补发。
+恢复失败或玩家没有房间时不发送通知。聊天仍包含发送者本人。
+
+构建后运行 `python tests/reconnect.py <服务端可执行文件路径>` 可验证上述行为。
+测试使用临时端口，会等待实际的 20 秒恢复窗口过期。
+
 ## 常见错误
 
 - `ERROR|BAD_FORMAT`
